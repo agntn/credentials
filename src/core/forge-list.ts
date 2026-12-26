@@ -20,7 +20,9 @@ import {
   type Forge,
   type ForgeCredential,
   getYamlMappingSection,
+  GH_ENTERPRISE_KEYS,
   ghConfigDir,
+  githubEnvKeys,
   hostnameOfUrl,
   hostOfUrl,
   hutConfigFile,
@@ -77,18 +79,27 @@ export async function listForge(forge: Forge, options?: ListOptions): Promise<Cr
 }
 
 /**
- * Every set token variable. The first usable one wins in `resolve`, for any host.
+ * GitHub's two sets of variables never compete with each other.
  * @param forge - The forge whose variables to read.
  * @returns {Candidate[]} One entry per set variable, in lookup order.
  */
 function envCandidates(forge: Forge): Candidate[] {
-  const host = envHost(forge);
   const candidates: Candidate[] = [];
-  for (const key of ENV_KEYS[forge]) {
-    if (process.env[key] === undefined) continue;
-    const taken = candidates.some(({ info }) => info.active);
-    candidates.push(envCandidate({ forge, key, host, taken }));
+  /**
+   * @param keys - Variables that share one place in the lookup order.
+   * @param host - Where to check them, if known.
+   */
+  function collect(keys: readonly string[], host?: string): void {
+    let taken = false;
+    for (const key of keys) {
+      if (process.env[key] === undefined) continue;
+      const candidate = envCandidate({ forge, key, host, taken });
+      candidates.push(candidate);
+      if (candidate.info.active) taken = true;
+    }
   }
+  collect(ENV_KEYS[forge], envHost(forge));
+  if (forge === "github") collect(GH_ENTERPRISE_KEYS);
   return candidates;
 }
 
@@ -303,7 +314,7 @@ const LOGIN_READERS: Partial<Record<Forge, (envWins: boolean) => Candidate[]>> =
 /**
  * The logins the forge CLI keeps, from its config file.
  * @param forge - The forge.
- * @param envWins - Whether a token variable already wins over every login.
+ * @param envWins - Whether a token variable is set. GitHub checks each host separately.
  * @returns {Candidate[]} One entry per login.
  */
 function loginCandidates(forge: Forge, envWins: boolean): Candidate[] {
@@ -318,12 +329,12 @@ function loginCandidates(forge: Forge, envWins: boolean): Candidate[] {
 /**
  * Logins in gh's `hosts.yml`. With gh installed the token comes from `gh auth token`,
  * which also reads the keyring; without it, only from the file.
- * @param envWins - Whether a token variable wins over every login.
  * @returns {Candidate[]} One entry per host and user.
  */
-function ghLogins(envWins: boolean): Candidate[] {
+function ghLogins(): Candidate[] {
   const content = readFileSync(join(ghConfigDir(), "hosts.yml"), "utf-8");
   return childKeys(content).flatMap((host) => {
+    const envWins = githubEnvKeys(host.toLowerCase()).some((key) => process.env[key] !== undefined);
     const section = getYamlMappingSection(content, host) ?? "";
     const activeUser = extractYamlField(section, "user");
     const users = getYamlMappingSection(section, "users");

@@ -113,6 +113,42 @@ describe("github.list", () => {
     ]);
   });
 
+  it("lets a public token and an Enterprise login win at the same time", async () => {
+    vi.stubEnv("GH_TOKEN", "public");
+    const baseURL = "https://git.example/api/v3";
+    writeConfig("gh/hosts.yml", "git.example:\n    user: octo\n    oauth_token: work\n");
+
+    expect(resolveGithub({ baseURL })?.token).toBe("work");
+    expect(await github()).toMatchObject([
+      { origin: "GH_TOKEN", active: true },
+      { host: "git.example", account: "octo", active: true },
+    ]);
+
+    vi.stubEnv("GH_ENTERPRISE_TOKEN", "");
+    expect(resolveGithub({ baseURL })?.token).toBe("");
+    expect(await github()).toMatchObject([
+      { origin: "GH_TOKEN", active: true },
+      { origin: "GH_ENTERPRISE_TOKEN", active: true, state: "anonymous" },
+      { host: "git.example", active: false },
+    ]);
+  });
+
+  it("never tries an Enterprise variable against github.com or a saved host", async () => {
+    vi.stubEnv("GITHUB_ENTERPRISE_TOKEN", "second");
+    vi.stubEnv("GH_ENTERPRISE_TOKEN", "first");
+    writeConfig("gh/hosts.yml", "github.com:\n    user: octo\n    oauth_token: saved\n");
+    stubFetch({ saved: () => json({ login: "octo" }) });
+
+    expect(await github({ verify: true })).toMatchObject([
+      { origin: "GH_ENTERPRISE_TOKEN", active: true, state: "unchecked" },
+      { origin: "GITHUB_ENTERPRISE_TOKEN", active: false, state: "unchecked" },
+      { host: "github.com", active: true, state: "valid" },
+    ]);
+    expect(sent).toEqual([
+      { url: "https://api.github.com/user", authorization: "Bearer saved", redirect: "error" },
+    ]);
+  });
+
   it("makes the active gh login win once no variable is set", async () => {
     writeConfig(
       "gh/hosts.yml",

@@ -77,6 +77,45 @@ describe("resolveToken", () => {
       expect(result!.token).toBe("primary");
     });
 
+    it.each(["github.com", "api.github.com", "github.localhost", "API.TENANT.ghe.com"])(
+      "keeps %s on the public token chain",
+      (host) => {
+        process.env.GH_ENTERPRISE_TOKEN = "work";
+        process.env.GITHUB_TOKEN = "public";
+        expect(resolveToken("github", { baseURL: `https://${host}` })?.token).toBe("public");
+      },
+    );
+
+    it.each([
+      "https://api.upstream.codes/api/v3",
+      "https://github.com@code.example:8443/github.com",
+      "https://github.com.example",
+      "https://ghe.com",
+      "https://notghe.com",
+      "https://team.ghe.com.example",
+    ])("keeps both public variables away from %s", (baseURL) => {
+      process.env.GH_TOKEN = "public";
+      process.env.GITHUB_TOKEN = "fallback";
+      expect(resolveToken("github", { baseURL })).toBeNull();
+
+      process.env.GITHUB_ENTERPRISE_TOKEN = "work";
+      expect(resolveToken("github", { baseURL })).toEqual({
+        token: "work",
+        source: "env",
+        origin: "GITHUB_ENTERPRISE_TOKEN",
+      });
+      process.env.GH_ENTERPRISE_TOKEN = "first";
+      expect(resolveToken("github", { baseURL })?.token).toBe("first");
+      expect(resolveToken("github", { baseURL, token: "explicit" })?.token).toBe("explicit");
+    });
+
+    it.each(["not a URL", "file:///tmp", ""])("never guesses a GitHub host for %j", (baseURL) => {
+      process.env.GH_TOKEN = "public";
+      process.env.GH_ENTERPRISE_TOKEN = "work";
+      expect(resolveToken("github", { baseURL })).toBeNull();
+      expect(mockedExecFileSync).not.toHaveBeenCalled();
+    });
+
     it("resolves GITLAB_TOKEN", () => {
       process.env.GITLAB_TOKEN = "glpat-123";
       const result = resolveToken("gitlab");

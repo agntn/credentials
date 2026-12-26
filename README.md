@@ -35,7 +35,7 @@ pnpm add @agntn/credentials
 npx @agntn/credentials list --verify
 ```
 
-```
+```text
 2 credentials, checked with each service. * marks the one resolve uses for its host. Tokens are never shown.
 github
   * github.com | unknown account | GH_TOKEN (env) | rejected | HTTP 401
@@ -54,7 +54,7 @@ radicle: nothing found (run rad auth)
 cloudflare: nothing found (set CLOUDFLARE_API_TOKEN or run cf auth login)
 ```
 
-That `GH_TOKEN` is long dead, and GitHub said so. It also wins over any `gh` login. `gh` works and your tool gets 401? Look there first. `GITEA_TOKEN` never left the machine. Nothing tells it which host it's for. Set `GITEA_INSTANCE_URL`, as `tea` wants it, and it gets checked there.
+That `GH_TOKEN` is long dead. It still beats the `gh` login for github.com. `gh` works and your tool gets 401? Look there first. `GITEA_TOKEN` never left the machine. Nothing tells it which host it's for. Set `GITEA_INSTANCE_URL`, as `tea` wants it, and it gets checked there.
 
 Want plain `credentials` instead of `npx`? `pnpm add -g @agntn/credentials` once.
 
@@ -79,7 +79,7 @@ const cf = await cloudflare();
 console.log(cf.source, new Date(cf.expiresAt).toISOString());
 ```
 
-```
+```text
 cli
 cli 2026-11-12T01:49:57.174Z
 ```
@@ -93,6 +93,7 @@ Both came from the CLIs. No env, no config. The Cloudflare token is cached until
 | Subpath                            | Env                                                             | CLI and config                                              |
 | ---------------------------------- | --------------------------------------------------------------- | ----------------------------------------------------------- |
 | `@agntn/credentials/github`        | `GH_TOKEN`, `GITHUB_TOKEN`                                      | `gh auth token`, `gh/hosts.yml`                             |
+| GitHub Enterprise Server           | `GH_ENTERPRISE_TOKEN`, `GITHUB_ENTERPRISE_TOKEN`                | `gh auth token`, `gh/hosts.yml`                             |
 | `@agntn/credentials/gitlab`        | `GITLAB_TOKEN`, `GL_TOKEN`, `GITLAB_PAT`                        | `glab config get token`, `glab-cli/config.yml`              |
 | `@agntn/credentials/gitea`         | `GITEA_TOKEN`                                                   | `tea login helper get`, `tea/config.yml`                    |
 | `@agntn/credentials/gitee`         | `GITEE_TOKEN`, `GITEE_ACCESS_TOKEN`                             | none                                                        |
@@ -106,7 +107,9 @@ Both came from the CLIs. No env, no config. The Cloudflare token is cached until
 | `@agntn/credentials/radicle`       | `RAD_HOME`, `RAD_PASSPHRASE`                                    | `rad auth` key, `.radicle/keys`                             |
 | `@agntn/credentials/cloudflare`    | `CLOUDFLARE_API_TOKEN`                                          | `cf auth whoami` OAuth session                              |
 
-Nothing found? You get `null`. Honest answer. An empty `GH_TOKEN=` still counts and means anonymous.
+`GH_TOKEN` and `GITHUB_TOKEN` stay with `github.com`, `api.github.com`, `github.localhost` and `*.ghe.com`. Every other GitHub `baseURL` shares the Enterprise pair. Two servers, two tokens? Use `gh auth login --hostname` for each and leave the Enterprise variables unset.
+
+Nothing found? You get `null`. Honest answer. An empty `GH_TOKEN=` still counts and means anonymous on its own hosts.
 
 Cloudflare is the one that throws. Branch on the `code` of `CredentialsError`, `"token"` or `"account"`, not the message. Got a 401? Call it again with `refresh: true`.
 

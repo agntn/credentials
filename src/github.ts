@@ -5,7 +5,7 @@ import type { CredentialInfo, ListOptions } from "./core/types.ts";
 export type { ForgeCredential, ForgeOptions } from "./core/forge.ts";
 
 /**
- * Find a GitHub token: the explicit one, then GH_TOKEN, GITHUB_TOKEN, then `gh auth token`, then `hosts.yml` in `GH_CONFIG_DIR`.
+ * Explicit token first, then the host's variables, `gh auth token`, then `hosts.yml`.
  * @param options - Explicit token, self-hosted URL and account.
  * @returns {ForgeCredential | null} The token and its source, or null when nothing holds one.
  */
