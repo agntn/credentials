@@ -1,4 +1,4 @@
-import { callTool, createMcpServer as createToolServer, errorResult } from "@agntn/tools/mcp";
+import { createMcpServer as createToolServer } from "@agntn/tools/mcp";
 import type { Server } from "@modelcontextprotocol/server";
 import { sourceChangeCheck } from "./source-change.ts";
 import { credentialsTools } from "./tools.ts";
@@ -18,22 +18,9 @@ const changed = import.meta.url.endsWith(".ts")
  * @returns {Server} Unconnected MCP server.
  */
 export function createMcpServer(): Server {
-  const info = { name: "credentials", version };
-  const server = createToolServer(info, credentialsTools);
-  if (!changed) return server;
-
-  server.setRequestHandler("tools/call", async (request, ctx) => {
-    if (changed()) return errorResult(restart);
-    const result = await callTool(
-      info,
-      credentialsTools,
-      request.params.name,
-      request.params.arguments,
-      {
-        signal: ctx.mcpReq.signal,
-      },
-    );
-    return changed() ? errorResult(restart) : result;
-  });
-  return server;
+  return createToolServer(
+    { name: "credentials", version },
+    credentialsTools,
+    changed ? { refuse: () => (changed() ? restart : undefined) } : undefined,
+  );
 }
