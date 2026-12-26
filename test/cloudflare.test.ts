@@ -347,6 +347,72 @@ describe("cloudflare.resolve", () => {
     await expect(resolve()).resolves.toMatchObject({ token: "oauth-1" });
   });
 
+  it.each(["still running", "gone with its pipes open"])(
+    "shares the result at the deadline when cf is %s",
+    async (state) => {
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const { resolve } = await load();
+      const running = state === "still running";
+      const child = {
+        exitCode: running ? null : 0,
+        signalCode: null,
+        kill: vi.fn(() => true),
+        stdout: { destroy: vi.fn() },
+        stderr: { destroy: vi.fn() },
+      };
+      let finish!: () => void;
+      vi.mocked(execFile).mockImplementationOnce(((...args: unknown[]) => {
+        const callback = args.at(-1) as (error: Error | null, stdout: string) => void;
+        finish = () => {
+          if (!running) writeCredentials();
+          callback(running ? new Error("private stderr") : null, JSON.stringify(cf.whoami));
+        };
+        return child;
+      }) as unknown as typeof execFile);
+
+      const first = resolve();
+      await vi.advanceTimersByTimeAsync(30_000);
+      const second = resolve();
+      finish();
+
+      const results = await Promise.allSettled([first, second]);
+      for (const result of results) {
+        if (!running) {
+          expect(result).toMatchObject({ status: "fulfilled", value: { token: "oauth-1" } });
+          continue;
+        }
+        expect(result).toMatchObject({
+          status: "rejected",
+          reason: { name: "CredentialsError", service: "cloudflare", code: "token" },
+        });
+        if (result.status === "rejected") {
+          expect(messages(result.reason)).toBe(
+            "cf auth whoami timed out after 30 seconds. Retry the credential lookup.",
+          );
+        }
+      }
+      expect(execFile).toHaveBeenCalledTimes(1);
+      if (running) {
+        expect(child.kill).toHaveBeenCalledOnce();
+        await expect(resolve()).resolves.toMatchObject({ token: "oauth-1" });
+      } else {
+        expect(child.kill).not.toHaveBeenCalled();
+      }
+    },
+  );
+
+  it("doesn't call an early SIGTERM a timeout", async () => {
+    const { resolve } = await load();
+    vi.mocked(execFile).mockImplementationOnce(((...args: unknown[]) => {
+      const callback = args.at(-1) as (error: Error) => void;
+      const error = Object.assign(new Error("terminated"), { killed: true, signal: "SIGTERM" });
+      queueMicrotask(() => callback(error));
+    }) as unknown as typeof execFile);
+
+    await expect(resolve()).rejects.toThrow("cf auth whoami failed");
+  });
+
   it("names both ways out when cf is not installed", async () => {
     vi.mocked(execFile).mockImplementation(((...args: unknown[]) => {
       const callback = args.at(-1) as (error: Error) => void;

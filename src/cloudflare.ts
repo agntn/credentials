@@ -213,14 +213,34 @@ async function cfStatus(): Promise<Record<string, unknown>> {
  */
 async function cfWhoami(): Promise<string> {
   const env = withoutVariables(["CLOUDFLARE_API_TOKEN"]);
+  const { promise, resolve: resolveOutput, reject } = Promise.withResolvers<string>();
+  let timedOut = false;
   try {
-    return await new Promise((resolveOutput, reject) => {
-      execFile("cf", ["auth", "whoami"], { env, timeout: CF_TIMEOUT_MS }, (error, stdout) => {
-        if (error) reject(error);
-        else resolveOutput(stdout);
-      });
+    const child = execFile("cf", ["auth", "whoami"], { env }, (error, stdout) => {
+      clearTimeout(timer);
+      if (timedOut) {
+        reject(
+          new CredentialsError(
+            SERVICE,
+            `cf auth whoami timed out after ${CF_TIMEOUT_MS / 1000} seconds. Retry the credential lookup.`,
+            { code: "token" },
+          ),
+        );
+      } else if (error) reject(error);
+      else resolveOutput(stdout);
     });
+    // SIGTERM alone can't tell us who sent it. Keep the refresh shared until cf closes.
+    const timer = setTimeout(() => {
+      // A descendant can keep the pipes open after cf exits. Its answer still counts.
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+      if (!child.killed && child.exitCode === null && child.signalCode === null) {
+        timedOut = child.kill();
+      }
+    }, CF_TIMEOUT_MS);
+    return await promise;
   } catch (error) {
+    if (error instanceof CredentialsError) throw error;
     const missing = isRecord(error) && error.code === "ENOENT";
     throw cfFailure(missing ? "cf CLI not found" : "cf auth whoami failed", error);
   }
