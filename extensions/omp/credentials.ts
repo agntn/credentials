@@ -56,7 +56,6 @@ export default async function credentialsExtension(pi: ExtensionAPI): Promise<vo
   pi.setLabel("Credentials");
   const { credentialsTools } = await loadTools();
   registerOmpTools(pi, credentialsTools, {
-    Text: pi.pi.Text,
     renderers: {
       credentials_list: {
         describeCall: (args) =>

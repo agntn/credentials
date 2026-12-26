@@ -21,8 +21,9 @@ async function registerListTool(): Promise<ToolDefinition> {
   return (await registerOmpExtension(credentialsExtension)).tool("credentials_list");
 }
 
-function renderedText(component: unknown): string {
-  return (component as { text: string }).text;
+function renderedText(component: { render(width: number): readonly string[] } | undefined): string {
+  if (!component) throw new Error("The OMP renderer returned no rows");
+  return component.render(120).join("\n");
 }
 
 afterEach(() => {
@@ -75,8 +76,8 @@ describe("omp credentials extension", () => {
   });
 
   it.each([
-    [false, undefined, "success:status.done"],
-    [true, undefined, "muted:status.pending"],
+    [false, undefined, "success(status.done)"],
+    [true, undefined, "muted(status.pending)"],
     [true, 3, "frame-1"],
   ] as const)(
     "draws the call status with the host theme (partial=%s, frame=%s)",
@@ -100,7 +101,7 @@ describe("omp credentials extension", () => {
 
     const text = renderedText(tool.renderCall?.({}, { expanded: false, isPartial: false }, theme));
 
-    expect(text).toBe("success:status.done accent(List Credentials): muted(all)");
+    expect(text).toBe("success(status.done) accent(List Credentials): muted(all)");
   });
 
   it("sanitizes model arguments in renderCall", async () => {
@@ -162,7 +163,7 @@ describe("omp credentials extension", () => {
     );
 
     expect(text).toBe(
-      "success:status.done accent(List Credentials) accent([read]) dim(4 found | 1 valid | 2 failing)",
+      "success(status.done) accent(List Credentials) accent([read]) dim(4 found | 1 valid | 2 failing)\ntoolOutput(ok)",
     );
   });
 
@@ -174,6 +175,8 @@ describe("omp credentials extension", () => {
       tool.renderResult?.(result, { expanded: false, isPartial: false }, theme),
     );
 
-    expect(text).toBe("error:status.error accent(List Credentials) accent([read])");
+    expect(text).toBe(
+      "error(status.error) accent(List Credentials) accent([read])\ntoolOutput(boom)",
+    );
   });
 });
