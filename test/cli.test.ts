@@ -409,6 +409,30 @@ describe.skipIf(!existsSync(join(root, "dist/cli.mjs")))(
       }
     });
 
+    it("lets progress through the restart guard", async () => {
+      const { checkout, client } = await checkoutServer({
+        "tools.ts": (tools) => `${tools}
+const list = listTool.execute;
+listTool.execute = (args, context) => {
+  context.progress?.("Listing credentials");
+  return list(args, context);
+};`,
+      });
+      try {
+        const updates: unknown[] = [];
+        const result = await client.callTool(
+          { name: "credentials_list", arguments: { service: "github" } },
+          { onprogress: (update) => updates.push(update) },
+        );
+        expect(updates).toMatchObject([{ progress: 1, message: "Listing credentials" }]);
+        expect(result.isError).not.toBe(true);
+        expect(result.content).toMatchObject([{ type: "text" }]);
+      } finally {
+        await client.close();
+        rmSync(checkout, { recursive: true, force: true });
+      }
+    });
+
     it("refuses calls when a pull lands while src/ is still loading", async () => {
       /** A static import writes into `src/` while it loads, like a pull. */
       const { checkout, client } = await checkoutServer({
