@@ -14,6 +14,8 @@ const home = mkdtempSync(join(tmpdir(), "credentials-test-"));
 for (const key of [
   "GH_TOKEN",
   "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
   "GH_CONFIG_DIR",
   "GITLAB_TOKEN",
   "GL_TOKEN",

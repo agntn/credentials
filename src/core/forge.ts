@@ -49,7 +49,7 @@ export interface ForgeCredential {
 export interface ForgeOptions {
   /** Wins over everything else, even as an empty string, which asks for anonymous access. */
   readonly token?: string;
-  /** Instance URL whose host picks the CLI login, or on Azure DevOps the organization. */
+  /** Picks the CLI login, GitHub token variables or Azure DevOps organization. */
   readonly baseURL?: string;
   /**
    * Login to read instead of the active one. Only `gh` can pick among several logins,
@@ -92,6 +92,22 @@ export const ENV_KEYS: Record<Forge, readonly string[]> = {
   gitcafe: ["CAFE_TOKEN"],
 };
 
+export const GH_ENTERPRISE_KEYS = ["GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"];
+
+/**
+ * An API path says nothing about who runs the server.
+ * @param host - The GitHub instance hostname.
+ * @returns {readonly string[]} Token variables in lookup order.
+ */
+export function githubEnvKeys(host: string): readonly string[] {
+  return host === "github.com" ||
+    host === "api.github.com" ||
+    host === "github.localhost" ||
+    host.endsWith(".ghe.com")
+    ? ENV_KEYS.github
+    : GH_ENTERPRISE_KEYS;
+}
+
 /** Each CLI's login file, under the name `list` shows. */
 export const CONFIG_FILES = {
   github: "gh hosts.yml",
@@ -116,31 +132,31 @@ const CLI_TIMEOUT_MS = 5000;
  * @param options - Explicit token, self-hosted URL and account.
  * @returns {ForgeCredential | null} The token, or null when no step of the chain has one.
  */
-export function resolveForge(forge: Forge, options?: ForgeOptions): ForgeCredential | null {
-  if (options?.token !== undefined) {
-    const { token, username } = options;
+export function resolveForge(forge: Forge, options: ForgeOptions = {}): ForgeCredential | null {
+  const { token, username, baseURL, account } = options;
+  if (token !== undefined) {
     return username === undefined
       ? { token, source: "explicit", origin: "token" }
       : { token, source: "explicit", origin: "token", username };
   }
 
-  const fromVariables = fromEnv(forge);
+  const host = loginHost(forge, baseURL);
+  if (!host) return null;
+  const fromVariables = fromEnv(forge === "github" ? githubEnvKeys(host) : ENV_KEYS[forge]);
   if (fromVariables !== undefined) return fromVariables;
 
-  const account = options?.account;
   if (account !== undefined && forge !== "github") return null;
 
-  return fromLogin(forge, loginHost(forge, options?.baseURL), account);
+  return fromLogin(forge, host, account);
 }
 
 /**
- * Read the first usable token variable. An empty one still ends the chain: `GH_TOKEN=` asks
- * for anonymous access.
- * @param forge - The forge whose variables to read.
+ * Even an empty variable wins: `GH_TOKEN=` asks for anonymous access.
+ * @param keys - Token variables for this host.
  * @returns {ForgeCredential | undefined} The token, possibly empty, with any login.
  */
-function fromEnv(forge: Forge): ForgeCredential | undefined {
-  for (const key of ENV_KEYS[forge]) {
+function fromEnv(keys: readonly string[]): ForgeCredential | undefined {
+  for (const key of keys) {
     const credential = envCredential(key);
     if (credential !== undefined) return credential;
   }
@@ -186,10 +202,12 @@ export function savedCredential(token: string | null, origin: string): ForgeCred
  * The host a CLI files its login under: the hostname for gh and glab, host and port for tea.
  * @param forge - The forge.
  * @param baseURL - The instance, or undefined for the forge's public host.
- * @returns {string} The host.
+ * @returns {string | null} The host. A bad GitHub URL must not fall back to github.com.
  */
-function loginHost(forge: Forge, baseURL?: string): string {
-  const host = baseURL && (forge === "gitea" ? hostOfUrl(baseURL) : hostnameOfUrl(baseURL));
+function loginHost(forge: Forge, baseURL?: string): string | null {
+  if (baseURL === undefined) return DEFAULT_HOSTS[forge];
+  const host = forge === "gitea" ? hostOfUrl(baseURL) : hostnameOfUrl(baseURL);
+  if (forge === "github") return host;
   return host || DEFAULT_HOSTS[forge];
 }
 
@@ -273,7 +291,7 @@ function teaTokenByName(host: string): string | null {
 const CLI_TOKEN_VARIABLES: Record<ForgeCli, readonly string[]> = {
   /** Unset, `cafe` answers for `--host` alone and phones no one. */
   cafe: ["CAFE_TOKEN", "CAFE_HOST", "CAFE_GIT_HOST", "CAFE_TELEMETRY"],
-  gh: ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"],
+  gh: [...ENV_KEYS.github, ...GH_ENTERPRISE_KEYS],
   glab: ["GITLAB_TOKEN", "GITLAB_ACCESS_TOKEN", "OAUTH_TOKEN"],
   /** Without the endpoint, `origin` answers for origin.cursor.com, the host it was asked about. */
   origin: ["CURSOR_AUTH_TOKEN", "CURSOR_ORIGIN_ENDPOINT"],

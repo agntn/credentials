@@ -29,6 +29,8 @@ const switches = new Set([
 const tokens = new Set([
   "GH_TOKEN",
   "GITHUB_TOKEN",
+  "GH_ENTERPRISE_TOKEN",
+  "GITHUB_ENTERPRISE_TOKEN",
   "GITLAB_TOKEN",
   "GL_TOKEN",
   "GITLAB_PAT",
