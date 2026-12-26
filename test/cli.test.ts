@@ -290,6 +290,43 @@ describe.skipIf(!existsSync(join(root, "dist/cli.mjs")))(
       expect(serve(root, { CREDENTIALS_DIST: "1" })).toMatchObject(served("bundle"));
     });
 
+    for (const mode of ["legacy", { pin: "2026-07-28" }] as const) {
+      const version = mode === "legacy" ? "2025" : mode.pin;
+      it.each([
+        { from: "source", environment: env },
+        { from: "bundle", environment: { ...env, CREDENTIALS_DIST: "1" } },
+      ])(`lists tools over MCP ${version} from the $from`, async ({ environment }) => {
+        const client = new Client(
+          { name: "credentials-test", version: "1.0.0" },
+          { versionNegotiation: { mode } },
+        );
+        const transport = new StdioClientTransport({
+          command: process.execPath,
+          args: [join(root, "dist/cli.mjs"), "mcp"],
+          env: environment,
+        });
+        try {
+          await client.connect(transport);
+          if (mode === "legacy") {
+            expect(client.getNegotiatedProtocolVersion()).toMatch(/^2025-/u);
+          } else {
+            expect((await client.discover()).supportedVersions).toContain(mode.pin);
+            await transport.send({
+              jsonrpc: "2.0",
+              method: "notifications/roots/list_changed",
+              params: {},
+            });
+            const subscription = await client.listen({ toolsListChanged: true });
+            await subscription.close();
+          }
+          const { tools } = await client.listTools();
+          expect(tools.map((tool) => tool.name)).toContain("credentials_list");
+        } finally {
+          await client.close();
+        }
+      });
+    }
+
     it("keeps the bundle when the package sits under node_modules", () => {
       // Node refuses to strip types there, so a copy that ships `src` still takes the bundle.
       const cache = join(root, "node_modules/.cache");
