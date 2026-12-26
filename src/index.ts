@@ -9,6 +9,10 @@ export type {
   Service,
 } from "./core/types.ts";
 export type { ForgeCredential, ForgeOptions } from "./core/forge.ts";
-export type { CloudflareCredential, CloudflareOptions } from "./cloudflare.ts";
+export type {
+  CloudflareCredential,
+  CloudflareListOptions,
+  CloudflareOptions,
+} from "./cloudflare.ts";
 export type { RadicleCredential, RadicleOptions } from "./radicle.ts";
 export type { TangledCredential, TangledOptions } from "./tangled.ts";

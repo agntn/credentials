@@ -38,6 +38,11 @@ export interface CloudflareOptions {
   readonly signal?: AbortSignal;
 }
 
+export interface CloudflareListOptions extends ListOptions {
+  /** A slow cf says nothing about the login. The env token still gets listed. */
+  readonly onSessionTimeout?: (message: string) => void;
+}
+
 /** An account id and the setting it came from. */
 interface AccountSetting {
   readonly id: string;
@@ -207,6 +212,16 @@ async function cfStatus(): Promise<Record<string, unknown>> {
   return status;
 }
 
+class CfTimeoutError extends CredentialsError {
+  constructor() {
+    super(
+      SERVICE,
+      `cf auth whoami timed out after ${CF_TIMEOUT_MS / 1000} seconds. Retry the credential lookup.`,
+      { code: "token" },
+    );
+  }
+}
+
 /**
  * Run `cf auth whoami` without the env token, which cf would report instead of its OAuth session.
  * @returns {Promise<string>} The JSON status cf prints.
@@ -218,15 +233,8 @@ async function cfWhoami(): Promise<string> {
   try {
     const child = execFile("cf", ["auth", "whoami"], { env }, (error, stdout) => {
       clearTimeout(timer);
-      if (timedOut) {
-        reject(
-          new CredentialsError(
-            SERVICE,
-            `cf auth whoami timed out after ${CF_TIMEOUT_MS / 1000} seconds. Retry the credential lookup.`,
-            { code: "token" },
-          ),
-        );
-      } else if (error) reject(error);
+      if (timedOut) reject(new CfTimeoutError());
+      else if (error) reject(error);
       else resolveOutput(stdout);
     });
     // SIGTERM alone can't tell us who sent it. Keep the refresh shared until cf closes.
@@ -317,15 +325,15 @@ const API_BASE = `https://${API_HOST}/client/v4`;
  * state comes from cf whether or not `verify` is on. A session whose token can't be
  * read is listed, never active and never called valid. `verify` checks the env token
  * against `/user/tokens/verify`.
- * @param options - Whether to ask Cloudflare about the env token.
+ * @param options - Whether to verify the env token and where to report a cf timeout.
  * @returns {Promise<CredentialInfo[]>} The env token first, then the cf session.
  */
-export async function list(options?: ListOptions): Promise<CredentialInfo[]> {
+export async function list(options?: CloudflareListOptions): Promise<CredentialInfo[]> {
   const account = accountSetting();
   const envToken = envValue("CLOUDFLARE_API_TOKEN");
   const [fromEnv, session] = await Promise.all([
     envToken === undefined ? undefined : envEntry(envToken, account, options?.verify === true),
-    sessionEntry(account, envToken === undefined),
+    sessionEntry(account, envToken === undefined, options?.onSessionTimeout),
   ]);
   return [fromEnv, session].filter((entry) => entry !== undefined);
 }
@@ -392,18 +400,19 @@ const TOKEN_STATES: Readonly<Record<string, CredentialInfo["state"]>> = {
  * Describe the cf OAuth session, or nothing when cf has none.
  * @param account - The configured account, if any.
  * @param active - Whether no env token wins over the session.
+ * @param onTimeout - Receives the retry hint when cf runs out of time.
  * @returns {Promise<CredentialInfo | undefined>} The entry, or undefined without a session.
  */
 async function sessionEntry(
   account: AccountSetting | undefined,
   active: boolean,
+  onTimeout: CloudflareListOptions["onSessionTimeout"],
 ): Promise<CredentialInfo | undefined> {
-  let status: Record<string, unknown>;
-  try {
-    status = await cfStatus();
-  } catch {
+  const status = await cfStatus().catch((error: unknown) => {
+    if (error instanceof CfTimeoutError) onTimeout?.(error.message);
     return undefined;
-  }
+  });
+  if (status === undefined) return undefined;
   const stored = await readCfToken(status.authSource);
   const unreadable = "unreadable" in stored ? stored.unreadable : undefined;
   const ids = accountIds(status.accounts);

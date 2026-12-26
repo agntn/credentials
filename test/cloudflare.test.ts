@@ -4,8 +4,12 @@ import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test";
+import { listCredentials } from "../src/tool-operations.ts";
 
-vi.mock("node:child_process", () => ({ execFile: vi.fn() }));
+vi.mock("node:child_process", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  execFile: vi.fn(),
+}));
 
 interface CfState {
   whoami: Record<string, unknown>;
@@ -539,6 +543,51 @@ describe("cloudflare.list", () => {
       expiresAt: "2026-09-30T09:00:00.000Z",
     };
   }
+
+  it.each(["cloudflare", "all"])(
+    "reports a slow cf without counting a login (%s)",
+    async (scope) => {
+      vi.useRealTimers();
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      vi.mocked(execFile).mockImplementationOnce(((...args: unknown[]) => {
+        const callback = args.at(-1) as (error: Error) => void;
+        return {
+          exitCode: null,
+          signalCode: null,
+          kill() {
+            queueMicrotask(() => callback(new Error("private stderr")));
+            return true;
+          },
+        };
+      }) as unknown as typeof execFile);
+      if (scope === "all") {
+        vi.stubEnv("GH_TOKEN", "gho_secret");
+        vi.stubEnv("CLOUDFLARE_API_TOKEN", "cf-secret");
+      }
+
+      const pending = listCredentials(
+        scope === "all" ? {} : { service: "cloudflare", verify: true },
+      );
+      await vi.advanceTimersByTimeAsync(30_000);
+      const result = await pending;
+      const hint = "cf auth whoami timed out after 30 seconds. Retry the credential lookup.";
+      expect(result.details.cfSessionTimeout).toBe(hint);
+      expect(result.content[0]?.text).toContain(`cloudflare: ${hint}`);
+      expect(result.details.credentials.map((entry) => entry.origin)).toEqual(
+        scope === "all" ? ["GH_TOKEN", "CLOUDFLARE_API_TOKEN"] : [],
+      );
+      expect(JSON.stringify(result)).not.toMatch(/cf auth login|private stderr|secret/);
+    },
+  );
+
+  it("still suggests login when cf reports no session", async () => {
+    cf.whoami = { authenticated: false };
+    const result = await listCredentials({ service: "cloudflare" });
+
+    expect(result.details).not.toHaveProperty("cfSessionTimeout");
+    expect(result.content[0]?.text).toContain("cloudflare: nothing found");
+    expect(result.content[0]?.text).toContain("cf auth login");
+  });
 
   it("describes the cf session with its login, expiry, scopes and single account", async () => {
     cf.whoami = sessionStatus(["acct-1"]);
