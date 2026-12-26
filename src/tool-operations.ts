@@ -11,6 +11,7 @@ import { sanitizeLine, ToolInputError } from "@agntn/tools";
 import { list as listAzureDevOps } from "./azure-devops.ts";
 import { list as listBitbucket } from "./bitbucket.ts";
 import { list as listCloudflare } from "./cloudflare.ts";
+import { compact } from "./core/fields.ts";
 import type { CredentialInfo, Service } from "./core/types.ts";
 import { list as listCursorOrigin } from "./cursor-origin.ts";
 import { list as listGitcafe } from "./gitcafe.ts";
@@ -42,10 +43,11 @@ export interface ListDetails {
   readonly services: readonly Service[];
   readonly verified: boolean;
   readonly credentials: readonly CredentialInfo[];
+  readonly cfSessionTimeout?: string;
 }
 
 const LISTERS: Record<
-  Service,
+  Exclude<Service, "cloudflare">,
   (options: Readonly<{ verify: boolean }>) => Promise<CredentialInfo[]>
 > = {
   github: listGithub,
@@ -60,7 +62,6 @@ const LISTERS: Record<
   gitcafe: listGitcafe,
   tangled: listTangled,
   radicle: listRadicle,
-  cloudflare: listCloudflare,
 };
 
 /** Hints shown for a service with nothing found. */
@@ -97,23 +98,32 @@ export async function listCredentials(input: ListInput): Promise<ToolResult<List
   const services = selectedServices(input.service);
   const verify = flag(input.verify, "verify");
   const now = Date.now();
+  let cfSessionTimeout: string | undefined;
   // The forge listers run their CLIs synchronously, so cf, which waits on the network, starts first.
-  const started = new Map(
-    [...services]
-      .sort((a, b) => Number(b === "cloudflare") - Number(a === "cloudflare"))
-      .map((service) => [service, LISTERS[service]({ verify })] as const),
+  const cf = services.includes("cloudflare")
+    ? listCloudflare({
+        verify,
+        onSessionTimeout(message) {
+          cfSessionTimeout = message;
+        },
+      })
+    : undefined;
+  const found = await Promise.all(
+    services.map((service) => (service === "cloudflare" ? cf! : LISTERS[service]({ verify }))),
   );
-  const found = await Promise.all(services.map((service) => started.get(service)!));
   const credentials = found.flat();
 
   const lines = [heading(credentials.length, verify)];
   services.forEach((service, index) => {
     const entries = found[index] ?? [];
-    if (entries.length === 0) {
-      lines.push(`${service}: nothing found (${SETUP[service]})`);
-      return;
+    if (entries.length > 0) {
+      lines.push(service, ...entries.map((entry) => entryLine(entry, now)));
     }
-    lines.push(service, ...entries.map((entry) => entryLine(entry, now)));
+    if (service === "cloudflare" && cfSessionTimeout !== undefined) {
+      lines.push(`${service}: ${cfSessionTimeout}`);
+    } else if (entries.length === 0) {
+      lines.push(`${service}: nothing found (${SETUP[service]})`);
+    }
   });
   if (!verify && credentials.some((entry) => entry.state === "unchecked")) {
     lines.push(
@@ -123,7 +133,7 @@ export async function listCredentials(input: ListInput): Promise<ToolResult<List
 
   return {
     content: [{ type: "text", text: lines.join("\n") }],
-    details: { services, verified: verify, credentials },
+    details: compact<ListDetails>({ services, verified: verify, credentials, cfSessionTimeout }),
   };
 }
 

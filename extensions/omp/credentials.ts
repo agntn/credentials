@@ -41,6 +41,9 @@ function describeCredentials(result: OmpResultView): string[] {
     `${credentials.length} found`,
     `${count("valid")} valid`,
     `${count("rejected") + count("expired")} failing`,
+    ...("cfSessionTimeout" in details && typeof details.cfSessionTimeout === "string"
+      ? ["cf timed out"]
+      : []),
   ];
 }
 

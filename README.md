@@ -88,6 +88,8 @@ Both came from the CLIs. No env, no config. The Cloudflare token is cached until
 
 `list({ verify: true })` sits next to every `resolve`. It returns what the CLI prints, as records. No token in them, ever.
 
+Sometimes it's the wait that expires. Cloudflare's `list({ onSessionTimeout: console.warn })` reports a slow `cf` separately and still lists the env token. Look for `cfSessionTimeout` in `--json`.
+
 ## 🗺️ Services
 
 | Subpath                            | Env                                                             | CLI and config                                              |

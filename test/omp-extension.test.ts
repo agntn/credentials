@@ -129,6 +129,20 @@ describe("omp credentials extension", () => {
     expect(performance.now() - started).toBeLessThan(500);
   });
 
+  it("shows a timed-out cf lookup even with the result collapsed", async () => {
+    const tool = await registerListTool();
+    const result = {
+      content: [{ type: "text" as const, text: "cloudflare: cf auth whoami timed out" }],
+      details: { credentials: [], cfSessionTimeout: "cf auth whoami timed out" },
+    };
+    const text = renderedText(
+      tool.renderResult?.(result, { expanded: false, isPartial: false }, theme),
+    );
+
+    expect(text).toContain("0 found");
+    expect(text).toContain("cf timed out");
+  });
+
   it("counts found, valid and failing credentials in renderResult", async () => {
     const tool = await registerListTool();
     const result = {
