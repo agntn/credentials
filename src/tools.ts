@@ -20,13 +20,14 @@ export function loadOperations(): Promise<ToolOperations> {
   return operations;
 }
 
+const snippet =
+  "List credentials without showing tokens, see which one is active per host and use verify: true to check whether the service still accepts it.";
+
 export const listTool = defineTool({
   name: "credentials_list",
   title: "List Credentials",
-  description:
-    "List the GitHub, GitLab, Gitea, Gitee, Sourcehut, Bitbucket, Azure DevOps, Pushin, Cursor Origin, GitCafe, Tangled, Radicle and Cloudflare credentials this machine holds: token variables, gh/glab/tea/hut/pun/origin/cafe logins, the az devops PAT file, the rad key and the cf OAuth session. Each line gives the host, account, where it came from, its state and expiry, and * marks the one other agntn packages will use. Tokens are never shown. With verify, each service is asked whether it still accepts its credential, on that credential's own host only; without it nothing goes over the network except cf, which always checks its own session.",
-  snippet:
-    "Use credentials_list to see which GitHub, GitLab, Gitea, Gitee, Sourcehut, Bitbucket, Azure DevOps, Pushin, Cursor Origin, GitCafe, Tangled, Radicle and Cloudflare credentials exist, which one is active and whether they still work.",
+  description: `${snippet}\nChecks this machine for GitHub, GitLab, Gitea, Gitee, Sourcehut, Bitbucket, Azure DevOps, Pushin, Cursor Origin, GitCafe, Tangled, Radicle and Cloudflare credentials: token variables, gh/glab/tea/hut/pun/origin/cafe logins, the az devops PAT file, the rad key and the cf OAuth session. Each line gives the host, account, source, state and expiry. * marks the credential other agntn packages will use. Verification contacts only the credential's own host. Without it nothing goes over the network except cf, which always checks its own session.`,
+  snippet,
   guidelines: [
     "Pass verify: true to find out whether a credential is still accepted, not just present.",
     "The tool never returns a token. Ask the user to log in with gh, glab, tea, hut, pun, origin, cafe, rad or cf when one is missing.",

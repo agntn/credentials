@@ -42,6 +42,15 @@ describe("omp credentials extension", () => {
     expect(tool.approval).toBe("read");
   });
 
+  it("keeps verification visible within OMP's 200-byte catalog limit", async () => {
+    const tool = await registerListTool();
+    const [firstLine] = tool.description.split("\n");
+    for (const summary of [firstLine, listTool.snippet]) {
+      expect(summary).toContain("verify");
+      expect(Buffer.byteLength(summary ?? "")).toBeLessThanOrEqual(200);
+    }
+  });
+
   it("hands OMP the shared schema and refuses what it rejects", async () => {
     const tool = await registerListTool();
     const outcome = async (args: Record<string, unknown>): Promise<string> =>
