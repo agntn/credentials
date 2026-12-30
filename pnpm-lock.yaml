@@ -17,8 +17,8 @@ catalogs:
       specifier: 0.2.1
       version: 0.2.1
     '@agntn/tools':
-      specifier: 0.4.2
-      version: 0.4.2
+      specifier: 0.5.0
+      version: 0.5.0
     '@modelcontextprotocol/server':
       specifier: 2.4.0
       version: 2.4.0
@@ -60,7 +60,7 @@ importers:
         version: 0.2.1(@earendil-works/pi-coding-agent@1.7.0(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.5))(@oh-my-pi/pi-coding-agent@18.22.2)(ai@7.0.189(zod@4.6.5))(zod@4.6.5)
       '@agntn/tools':
         specifier: catalog:deps
-        version: 0.4.2(@earendil-works/pi-coding-agent@1.7.0(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.5))(@modelcontextprotocol/server@2.4.0)(@oh-my-pi/pi-coding-agent@18.22.2)(ai@7.0.189(zod@4.6.5))(zod@4.6.5)
+        version: 0.5.0(@earendil-works/pi-coding-agent@1.7.0(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.5))(@modelcontextprotocol/server@2.4.0)(@oh-my-pi/pi-coding-agent@18.22.2)(ai@7.0.189(zod@4.6.5))(zod@4.6.5)
       '@modelcontextprotocol/server':
         specifier: catalog:deps
         version: 2.4.0
@@ -169,8 +169,8 @@ packages:
       zod:
         optional: true
 
-  '@agntn/tools@0.4.2':
-    resolution: {integrity: sha512-Gz4wZ8SkYyOlhjKZ7sRkBeKwOButulaK2OFr0jqyISKB0csUjmQttTuzu0bsE0eQ2iVAdZk6DeaKhDLICCXsTg==}
+  '@agntn/tools@0.5.0':
+    resolution: {integrity: sha512-CU1qG75LuNQVDxzji7moGgFcEJ2D0RBEG/Si8CU3DpMwCgvvUE6CtNrk/PeiBhVcZXTNnFHTpF/MwdQbrN9XHg==}
     engines: {node: '>=26'}
     peerDependencies:
       '@earendil-works/pi-coding-agent': '>=0.84.2 <2'
@@ -2537,7 +2537,7 @@ snapshots:
       ai: 7.0.189(zod@4.6.5)
       zod: 4.6.5
 
-  '@agntn/tools@0.4.2(@earendil-works/pi-coding-agent@1.7.0(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.5))(@modelcontextprotocol/server@2.4.0)(@oh-my-pi/pi-coding-agent@18.22.2)(ai@7.0.189(zod@4.6.5))(zod@4.6.5)':
+  '@agntn/tools@0.5.0(@earendil-works/pi-coding-agent@1.7.0(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.5))(@modelcontextprotocol/server@2.4.0)(@oh-my-pi/pi-coding-agent@18.22.2)(ai@7.0.189(zod@4.6.5))(zod@4.6.5)':
     optionalDependencies:
       '@earendil-works/pi-coding-agent': 1.7.0(@smithy/signature-v4@5.7.4)(google-auth-library@10.9.1)(ws@8.22.0)(zod@4.6.5)
       '@modelcontextprotocol/server': 2.4.0
